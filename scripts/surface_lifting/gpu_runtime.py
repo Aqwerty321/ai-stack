@@ -18,10 +18,15 @@ import urllib.request
 import uuid
 
 
-MANAGED = ('rag-embed.service', 'rag-rerank.service', 'local-reasoner.service')
+MANAGED = ('rag-embed.service', 'rag-rerank.service', 'local-reasoner.service',
+           'decide-gpu.service')
 HEALTH = {'rag-embed.service': 'http://127.0.0.1:8001/health',
           'rag-rerank.service': 'http://127.0.0.1:8002/health',
-          'local-reasoner.service': 'http://127.0.0.1:8000/health'}
+          'local-reasoner.service': 'http://127.0.0.1:8000/health',
+          'decide-gpu.service': 'http://127.0.0.1:8009/health'}
+# decide-gpu is restored last, when a full retrieval profile leaves ~2.7 GB free. Its
+# llama.cpp footprint is fixed, so it needs less headroom than the vLLM services.
+RESTORE_RESERVE_MIB = {'decide-gpu.service': 1024}
 CACHE = Path.home() / '.cache/3d-lab'
 LOCK = CACHE / 'gpu.lock'
 LEASE = CACHE / 'surface-lifting-gpu-lease.json'
@@ -73,7 +78,7 @@ def gpu_stats():
     lines = result.stdout.strip().splitlines()
     if len(lines) != 1:
         raise RuntimeError('This guard requires exactly one NVIDIA GPU')
-    used, free, temperature = [int(x.strip()) for x in lines[0].split(',')]
+    used, free, temperature = [int(float(x)) for x in lines[0].split(',')]
     return {'used_mib': used, 'free_mib': free, 'temperature_c': temperature}
 
 
@@ -224,10 +229,12 @@ def restore_state(state_path, lock_held=False):
                 current = unit_state(unit).get('ActiveState')
                 if current != 'active':
                     needed = state.get('managed_gpu_mib', {}).get(unit, 0)
+                    reserve = state['settings']['reserve_mib']
+                    reserve = min(reserve, RESTORE_RESERVE_MIB.get(unit, reserve))
                     deadline = time.monotonic() + 20
                     while True:
                         stats = gpu_stats()
-                        if stats['free_mib'] >= needed + state['settings']['reserve_mib']:
+                        if stats['free_mib'] >= needed + reserve:
                             break
                         if time.monotonic() >= deadline:
                             raise RuntimeError(f'Insufficient VRAM to restore {unit}; recovery lease retained')

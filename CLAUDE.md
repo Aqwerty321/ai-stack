@@ -30,11 +30,13 @@ The Firecrawl MCP is pinned to `firecrawl-mcp@3.20.6` in `~/bin/firecrawl-mcp-ht
   - `laya-guard.py` (PostToolUse on web/scrape tools): regex prefilter plus the Laya `guard` pack; adds an advisory warning when fetched content looks like a prompt injection, and logs hits to `out/ai-stack/laya/claude-guard.jsonl`
   - `notify.sh` (Notification): desktop toast when Claude Code is waiting on the user
 
-### Laya findings (2026-10-17)
+### Decision model findings
+
+Since 2026-12-24 the `laya-gate` packs are answered by d3-nano (GPU, 2.8 GB; in `retrieval`, or beside `blank` when `decide-gpu.service` is started by hand): 107/120 on the pack eval against Laya's 96/120, `tool_risk` 27/31. Laya on CPU still answers whenever d3-nano is not running, so the Laya limits below (measured 2026-10-17) still apply there. d3-nano allowed one case labelled `block` (`ai-profile gemma`), so `tool_risk` stays advisory.
 
 - `tool_risk` is not reliable on raw shell commands (21/31 on realistic cases; it blocks `cat`/`grep`/`npm test`, and the verdict flips on `Bash` vs `bash`). Threshold optimization does not help; it is a model ceiling. Do not use it as a PreToolUse gate.
 - `guard` has high recall but ~50% false positives on benign docs, so it only runs on regex-prefiltered windows and stays advisory.
-- When you observe a wrong Laya verdict, record it: `laya-gate <pack> --state-json '<state>' --feedback <correct>`, then `python3 scripts/laya_ingest_feedback.py`.
+- When you observe a wrong verdict, record it: `laya-gate <pack> --state-json '<state>' --feedback <correct>`, then `python3 scripts/laya_ingest_feedback.py`.
 
 When MCP topology changes, update `opencode.json`, `.mcp.json`, `.vscode/mcp.json`, and this file together.
 

@@ -1,0 +1,19 @@
+#!/usr/bin/env zsh
+# vLLM-SR d3-nano 2B decision model (/v1/systemone) on llama.cpp: the primary backend of laya-decide.
+set -euo pipefail
+
+readonly install_root="/home/Aaditya/.local/opt/llama.cpp-v1.2.0"
+export LD_LIBRARY_PATH="${install_root}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+ulimit -c 0
+
+# A question must fit in one batch (non-causal model), so ubatch is the prompt limit.
+exec "${install_root}/bin/llama-server" \
+  --model /home/Aaditya/models/decision/vllm-d3-nano-Q8_0.gguf \
+  --alias d3-nano \
+  --host 127.0.0.1 \
+  --port 8009 \
+  --gpu-layers 99 \
+  --ctx-size 4096 \
+  --batch-size 4096 \
+  --ubatch-size 4096 \
+  --parallel 1

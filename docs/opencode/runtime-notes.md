@@ -121,6 +121,20 @@ The current local Muse profile successfully loads the newer DFlash2 GGUF drafter
 
 The promoted managed Muse profile now decodes at about `92 tok/s` on the local merge-interval benchmark, which was materially faster than the earlier local DFlash baseline on this machine.
 
+Inkling mode (added 2026-12-24) is:
+
+```bash
+/home/Aaditya/bin/ai-profile inkling
+```
+
+That starts `inkling.service`: Inkling 2 Mini (26B looped MoE, 3.4B active) as Strata SQ-20 with the DFlash2 drafter, OpenAI-compatible on `http://127.0.0.1:8000/v1`, model id `inkling-2-mini-sq-20`, 128K context, one request at a time, ~21 GB VRAM, ready in about 20 s. It listens on localhost only because it has no API key, so containers cannot reach it. Send `reasoning_effort: "low"` and a `max_tokens` cap: it always reasons, and at high effort it can run into the limit.
+
+- Engine: Strata v0.2.41 in `~/.local/share/strata` (`strata` in `~/.local/bin`), models in `~/models/strata`, run config `~/.config/strata/inkling-sq20-128k.json`, engine log `~/.local/state/strata/inkling.engine.log`. The service passes `--offline` (no remote fetches, no server-side tools).
+- Context: `--kv k8v4` keeps the whole 128K conversation memory and all weights on the GPU, at the same speed as 32K. Larger windows load (Strata allows up to 1M) but need weights or conversation memory in RAM: a 250K prompt took 4 min 51 s to read and wrote at 33 tok/s with `--vram-experts-gb 10.8`. Follow-ups on a cached prompt start in under a second.
+- Strata keeps a conversation cache with prompt contents on disk, up to 8 GB, in `~/.local/state/strata/conversations`.
+- Fallback: `INKLING_ENGINE=llama` in the unit's environment runs Unsloth's UD-Q4_K_XL with 32K context on mainline llama.cpp v1.2.0 (`~/models/Inkling-2-Mini-GGUF`); same speed on prose, 8% slower on code and 18% slower on JSON, and weaker on the local quality set.
+- Benchmarks and scripts: `out/ai-stack/model-bench-20261224/`.
+
 `blank` is the login default (2026-10-20): every GPU model service (`rag-embed`, `rag-rerank`, `local-reasoner`, and the exclusive servers including `nemotron-voicechat`) is disabled at boot, so the GPU starts empty. Only `neo4j-memory-mcp`, `neo4j-memory-docker`, `laya-decide`, Firecrawl and Steel start at login. Run `ai-profile retrieval` before work that needs embedding-backed tools (memory search, SearXNG reranking, react-bits, frontend-design-vault). Until 2026-10-20 `nemotron-voicechat` was also enabled, and its `Conflicts=` stopped rerank and the reasoner at boot, so logins silently came up in voicechat. `ai-profile status` shows the current and boot profile, service health, GPU memory and processes, any `gpu-exclusive` job, free disk and the last Drive backup in one view.
 
 `graphkv-local` only knows what is in each workspace's `graphkv-out/graph.json`. Rebuild the graph artifacts if major repo structure changes make GraphKV answers look stale.
@@ -137,9 +151,19 @@ It is an additive search surface: it exposes graph and symbol lookup while leavi
 self-hosted analog to TypeSafe Jev), serving `laya` v0.3.6 (`convaiinnovations/laya`
 checkpoints) through a FastAPI daemon on `http://127.0.0.1:8008`.
 
+- **Two backends (2026-12-24).** The primary is `decide-gpu.service`: vLLM-SR d3-nano 2B
+  (`~/models/decision/vllm-d3-nano-Q8_0.gguf`) on llama.cpp v1.2.0, `127.0.0.1:8009`,
+  `/v1/systemone`, ~2.8 GB VRAM, started by the `retrieval` profile, or by hand
+  beside `blank` (`systemctl --user start decide-gpu.service`; any profile switch except `retrieval`
+  stops it). On CPU it needs 0.7-2.3 s per decision with all 24 threads, slower than Laya. When it does not
+  answer, the daemon uses Laya on CPU, so every other profile keeps working. Results and logged
+  decisions carry `backend: primary|laya`; `/healthz` shows the one in use, `/metrics` counts
+  `fallbacks`. `DECIDE_PRIMARY_URL=""` turns the primary off; `"model"` on `/decide` forces Laya.
+  Pack eval (120 cases): d3-nano 107 at ~28 ms, Laya 96 at ~510 ms. The pack thresholds were
+  tuned for Laya and are unchanged.
 - Wrapper `/home/Aaditya/bin/laya-decide-start` runs venv `/home/Aaditya/venvs/laya`
   (Python 3.12, torch 2.13.0+cu130) against `/home/Aaditya/bin/laya-decide-server.py`.
-- It runs on **CPU by default**. Measured reality: in retrieval mode `local-reasoner`
+- Laya itself runs on **CPU by default**. Measured reality: in retrieval mode `local-reasoner`
   (vLLM) holds ~19 GB and only ~4-5 GB VRAM is free and fragments, so a CUDA Laya OOMs and
   falls back to CPU anyway. Warm CPU latency is ~260 ms/call with `OMP_NUM_THREADS`,
   `MKL_NUM_THREADS`, and `LAYA_TORCH_THREADS` capped to 6; uncapped torch oversubscribed
@@ -163,7 +187,7 @@ checkpoints) through a FastAPI daemon on `http://127.0.0.1:8008`.
   wrap the service. `laya-gate` exit codes compose in shell gates: 0 proceed, 2 hold, 3 abstain,
   1 error. `laya-gate <pack> --feedback <correct-verdict>` records a labeled correction.
   Pack accuracy is scored by `scripts/laya_eval.py` against `eval/laya_packs_eval.json`
-  (hardened to **89 cases**; **78/89 = 88%** after policy auto-optimization).
+  (now **120 cases**: d3-nano 107, Laya 96; earlier 89-case set: Laya 78).
 - Recursive self-improvement loop (policy layer, calibration-safe, GPU-free):
   `/feedback` -> `out/ai-stack/laya/feedback.jsonl` -> `scripts/laya_ingest_feedback.py`
   (folds into eval, dedup) -> `scripts/laya_optimize.py` (caches raw answers once, then
@@ -173,7 +197,7 @@ checkpoints) through a FastAPI daemon on `http://127.0.0.1:8008`.
   `scripts/laya_finetune.py` is an EXPERIMENTAL gated scaffold for the weight layer only
   (refuses without `--i-understand-this-is-experimental`, >=500 cases, held-out ECE gate).
 - Full design: `docs/laya/LAYA_DECISION_SERVICE_DESIGN.md`. Ports on this box: 8000 reasoner,
-  8001 embed, 8002 rerank, 8008 laya-decide.
+  8001 embed, 8002 rerank, 8008 laya-decide, 8009 decide-gpu.
 
 ## TRELLIS Text→3D + Laya God-Router (`trellis-3d.service`)
 

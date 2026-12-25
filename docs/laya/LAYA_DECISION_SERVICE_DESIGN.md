@@ -1,5 +1,8 @@
 # Laya Decision Service — Design (`laya-decide.service`)
 
+> **Update 2026-12-24:** the packs are now answered by d3-nano on the GPU while the `retrieval` profile is up, with Laya
+> on CPU as the fallback. This document describes the Laya design; see `docs/opencode/runtime-notes.md` for the current setup.
+
 Status: **INSTALLED + ENABLED** (2026-09-23) — running, thread-capped, ~260 ms/call warm; 9 retrieval-stack packs live, hardened eval **78/89 (88%)** after policy auto-optimization, recursive self-improvement loop (`/feedback` → ingest → `laya_optimize.py`) shipped, `laya-gate` CLI + `laya_client.py` shipped
 Target: always-on local System‑1 typed-decision router for the retrieval-mode AI stack
 Grounded against: `laya` **v0.3.6** (PyPI), `convaiinnovations/laya` checkpoints

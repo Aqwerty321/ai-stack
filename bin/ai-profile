@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 set -euo pipefail
 
-readonly usage="Usage: ai-profile <status|retrieval|blank|voicechat|trellis2|multiview|hunyuan3d|hunyuan-paint|triposg|3d-lab|gemma|muse|ornith9>"
+readonly usage="Usage: ai-profile <status|retrieval|blank|voicechat|trellis2|multiview|hunyuan3d|hunyuan-paint|triposg|3d-lab|gemma|muse|inkling|ornith9>"
 typeset -a retrieval_services
 typeset -a exclusive_inference_services
 typeset -a always_on_services
@@ -11,6 +11,7 @@ retrieval_services=(
   rag-embed.service
   rag-rerank.service
   local-reasoner.service
+  decide-gpu.service
   neo4j-memory-mcp.service
 )
 
@@ -19,6 +20,7 @@ exclusive_inference_services=(
   trellis2-3d.service
   gemma4-vllm.service
   muse-glimmer.service
+  inkling.service
   ornith9-vllm.service
 )
 
@@ -56,6 +58,8 @@ health_urls=(
   trellis2-3d.service        ""
   gemma4-vllm.service        http://127.0.0.1:8000/v1/models
   muse-glimmer.service       http://127.0.0.1:8000/v1/models
+  inkling.service            http://127.0.0.1:8000/health
+  decide-gpu.service         http://127.0.0.1:8009/health
   ornith9-vllm.service       http://127.0.0.1:8000/v1/models
   laya-decide.service        http://127.0.0.1:8008/healthz
 )
@@ -64,24 +68,26 @@ health_urls=(
 infer_profile() {
   local -a on=("$@")
   local svc
-  for svc in nemotron-voicechat trellis2-3d gemma4-vllm muse-glimmer ornith9-vllm; do
+  for svc in nemotron-voicechat trellis2-3d gemma4-vllm muse-glimmer inkling ornith9-vllm; do
     if (( ${on[(Ie)$svc.service]} )); then
       case $svc in
         nemotron-voicechat) print voicechat ;;
         trellis2-3d) print trellis2 ;;
         gemma4-vllm) print gemma ;;
         muse-glimmer) print muse ;;
+        inkling) print inkling ;;
         ornith9-vllm) print ornith9 ;;
       esac
       return
     fi
   done
   local -a missing=()
-  for svc in rag-embed.service rag-rerank.service local-reasoner.service; do
+  for svc in rag-embed.service rag-rerank.service local-reasoner.service decide-gpu.service; do
     (( ${on[(Ie)$svc]} )) || missing+=(${svc%.service})
   done
   if (( ${#missing} == 0 )); then print retrieval
-  elif (( ${#missing} == 3 )); then print "blank (GPU free)"
+  elif (( ${#missing} == 4 )); then print "blank (GPU free)"
+  elif (( ${#missing} == 3 && ${on[(Ie)decide-gpu.service]} )); then print "blank + d3-nano decisions"
   else print "retrieval, partial (missing: ${(j:, :)missing})"
   fi
 }
@@ -168,12 +174,12 @@ case "$profile" in
     # editor's MCP connection is never killed -- embedding-backed memory calls
     # just fail until `ai-profile retrieval` restores rag-embed/rag-rerank.
     stop_services "${exclusive_inference_services[@]}" \
-      rag-embed.service rag-rerank.service local-reasoner.service
+      rag-embed.service rag-rerank.service local-reasoner.service decide-gpu.service
     start_services neo4j-memory-mcp.service
     ;;
   voicechat)
     stop_services "${exclusive_inference_services[@]}" \
-      rag-rerank.service local-reasoner.service
+      rag-rerank.service local-reasoner.service decide-gpu.service
     start_services neo4j-memory-mcp.service
     start_services rag-embed.service nemotron-voicechat.service
     ;;
@@ -188,6 +194,11 @@ case "$profile" in
   muse)
     stop_services "${retrieval_services[@]}" "${exclusive_inference_services[@]}"
     start_services muse-glimmer.service
+    ;;
+  inkling)
+    # Like blank (the memory bridge stays up), then Inkling alone on the GPU.
+    stop_services "${retrieval_services[@]:#neo4j-memory-mcp.service}" "${exclusive_inference_services[@]:#inkling.service}"
+    start_services neo4j-memory-mcp.service inkling.service
     ;;
   ornith9)
     stop_services "${retrieval_services[@]}" "${exclusive_inference_services[@]}"

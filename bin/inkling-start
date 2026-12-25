@@ -1,0 +1,26 @@
+#!/usr/bin/env zsh
+# Inkling 2 Mini (26B MoE, 3.4B active, looped) with its DFlash2 drafter, localhost only (no API key).
+#   default                  Strata engine, SQ-20 (19.4 GB file), 128K context (k8v4 K/V, all on the GPU)
+#   INKLING_ENGINE=llama     mainline llama.cpp v1.2.0, Unsloth UD-Q4_K_XL, 32K context (fallback)
+set -euo pipefail
+ulimit -c 0
+
+if [[ "${INKLING_ENGINE:-strata}" == strata ]]; then
+  # --offline: no remote image fetches and no tool subprocesses from the server.
+  exec /home/Aaditya/.local/bin/strata serve --profile /home/Aaditya/.config/strata/inkling-sq20-128k.json \
+    --host 127.0.0.1 --port 8000 --offline
+fi
+
+readonly install_root="/home/Aaditya/.local/opt/llama.cpp-v1.2.0"
+readonly model_root="/home/Aaditya/models/Inkling-2-Mini-GGUF"
+export LD_LIBRARY_PATH="${install_root}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+
+# INKLING_DRAFT=0 runs without the drafter. 3 guesses beat the drafter's own 7 on this laptop.
+typeset -a draft=()
+if [[ "${INKLING_DRAFT:-1}" == 1 ]]; then
+  draft=( --model-draft "${model_root}/Inkling-2-Mini-DFlash2-Draft-Q8_0.gguf"
+    --spec-type draft-dflash2 --spec-draft-n-max "${INKLING_DRAFT_N:-3}" --gpu-layers-draft 99 )
+fi
+exec "${install_root}/bin/llama-server" --model "${model_root}/Inkling-2-Mini-UD-Q4_K_XL.gguf" "${draft[@]}" \
+  --alias inkling-2-mini-sq-20 --host 127.0.0.1 --port 8000 --gpu-layers 99 \
+  --ctx-size 32768 --parallel 1 --flash-attn on --jinja --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0

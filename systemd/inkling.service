@@ -1,0 +1,17 @@
+[Unit]
+Description=Inkling 2 Mini with DFlash2 drafter (Strata engine)
+After=default.target
+Conflicts=local-reasoner.service gemma4-vllm.service muse-glimmer.service ornith9-vllm.service nemotron-voicechat.service trellis2-3d.service rag-embed.service rag-rerank.service decide-gpu.service
+
+[Service]
+Type=simple
+ExecStart=/home/Aaditya/bin/inkling-start
+Restart=on-failure
+RestartSec=5
+LimitCORE=0
+TimeoutStartSec=600
+TimeoutStopSec=60
+WorkingDirectory=/home/Aaditya
+
+[Install]
+WantedBy=default.target

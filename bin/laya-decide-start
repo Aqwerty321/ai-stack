@@ -13,6 +13,9 @@ export LAYA_PACK_DIR="/home/Aaditya/bin/laya-packs"
 export LAYA_LOG="/home/Aaditya/ai-stack/out/ai-stack/laya/decisions.jsonl"
 export LAYA_PRELOAD="1"
 
+# Primary backend: decide-gpu.service (d3-nano). Laya on CPU answers whenever it is down.
+export DECIDE_PRIMARY_URL="${DECIDE_PRIMARY_URL-http://127.0.0.1:8009}"
+
 # Bound CPU threads. Laya runs CPU-side co-tenant with the retrieval services
 # (local-reasoner/embed/rerank). Unbounded torch oversubscribes cores and causes
 # ~4 s tail-latency spikes; capping keeps gate latency stable and leaves cores for

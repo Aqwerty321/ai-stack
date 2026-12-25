@@ -157,9 +157,10 @@ Use subagents to save tokens and keep edits surgical.
 
 This machine runs one managed GPU profile at a time. `/home/Aaditya/bin/ai-profile` is the source of truth; keep this list in sync with it.
 
-- `retrieval` (default): `rag-embed.service`, `rag-rerank.service`, `local-reasoner.service`, `neo4j-memory-mcp.service`
+- `retrieval` (default): `rag-embed.service`, `rag-rerank.service`, `local-reasoner.service`, `decide-gpu.service`, `neo4j-memory-mcp.service`
 - `gemma`: `gemma4-vllm.service`
 - `muse`: `muse-glimmer.service`
+- `inkling`: `inkling.service` (Inkling 2 Mini on the Strata engine, localhost only)
 - `ornith9`: `ornith9-vllm.service`
 - `voicechat`: `nemotron-voicechat.service` plus `rag-embed.service` and `neo4j-memory-mcp.service`
 - `trellis2`: `trellis2-3d.service`
@@ -167,7 +168,7 @@ This machine runs one managed GPU profile at a time. `/home/Aaditya/bin/ai-profi
 
 Machine-specific extra profiles, if any, are listed in `AGENTS.local.md` (gitignored; read it when it exists).
 
-`laya-decide.service` (CPU, :8008) is always on in every profile.
+`laya-decide.service` (:8008) is always on in every profile. In `retrieval` it answers with d3-nano on the GPU (`decide-gpu.service`, :8009); in every other profile it falls back to Laya on CPU. To use d3-nano beside `blank`, run `systemctl --user start decide-gpu.service` (2.8 GB VRAM); `ai-profile blank` stops it again, because the 3D scripts rely on `blank` emptying the GPU.
 
 `blank` is the boot default: no GPU model service is enabled at login. `ai-profile status` prints the current and boot profile, per-service boot/state/HTTP health, GPU memory and processes, any running `gpu-exclusive` job, free disk and the last Drive backup.
 
@@ -180,7 +181,7 @@ Switch profiles with `/home/Aaditya/bin/ai-profile <profile>`, e.g.:
 
 Assume retrieval mode is preferred for repo work unless the user explicitly wants one of the isolated local model profiles.
 
-For a bounded GPU job that needs more VRAM than retrieval mode leaves free (~4 GB), use `/home/Aaditya/bin/gpu-exclusive [-n NAME] [-t TIMEOUT_S] [-m HOST_RAM_GIB] -- command ...` instead of switching profiles by hand. It stops the retrieval GPU services, runs the command with ~22 GB free, and restores exactly the services that were active, waiting for HTTP health. Restoration runs from a systemd `ExecStopPost`, so it happens even if the calling agent session dies. A full cycle adds about 80 s. Logs: `~/.cache/3d-lab/gpu-runs/`. Embedding-backed tools (memory search, SearXNG reranking, react-bits, frontend-design-vault) fail while the job runs.
+For a bounded GPU job that needs more VRAM than retrieval mode leaves free (~2.6 GB), use `/home/Aaditya/bin/gpu-exclusive [-n NAME] [-t TIMEOUT_S] [-m HOST_RAM_GIB] -- command ...` instead of switching profiles by hand. It stops the retrieval GPU services, runs the command with ~22 GB free, and restores exactly the services that were active, waiting for HTTP health. Restoration runs from a systemd `ExecStopPost`, so it happens even if the calling agent session dies. A full cycle adds about 80 s. Logs: `~/.cache/3d-lab/gpu-runs/`. Embedding-backed tools (memory search, SearXNG reranking, react-bits, frontend-design-vault) fail while the job runs.
 
 ## Memory Rules
 

@@ -1,0 +1,15 @@
+[Unit]
+Description=d3-nano decision model (GPU), primary backend of laya-decide
+After=default.target
+Conflicts=gemma4-vllm.service muse-glimmer.service ornith9-vllm.service inkling.service nemotron-voicechat.service trellis2-3d.service
+
+[Service]
+Type=simple
+ExecStart=/home/Aaditya/bin/decide-gpu-start
+Restart=on-failure
+RestartSec=5
+LimitCORE=0
+WorkingDirectory=/home/Aaditya
+
+[Install]
+WantedBy=default.target
