@@ -7,6 +7,21 @@ Copilot) one shared set of MCP tools, and lets long GPU batch jobs take the whol
 This repo is the configuration, wrappers, service units, agent instructions and docs for that setup. It is a personal
 system, not an installable product: paths assume my machine.
 
+## Which models I run, and why
+
+I test models on my own tasks before one becomes a default. The latest round (December 2026, one 24 GB GPU):
+
+| Model | Code speed (tok/s) | Quality (22 items) | Role |
+|---|---|---|---|
+| Inkling 2 Mini, 128K context | 162 | 21 | main reasoner |
+| Muse Glimmer 30B | 133 | 20 | alternative, accepts images |
+| Gemma 4 26B | 100 | 18 | alternative |
+| Qwen3-4B | 147 | 12 | light helper only: fast, but fails most coding items |
+
+For small routing and safety decisions I use d3-nano 2B: 107 of 120 labelled cases correct at 28 ms. An 8B model got 109
+but needs almost three times the memory. Full numbers, method and limits, including why a gap of one or two items means
+little: [`docs/models/MODEL_COMPARISON.md`](docs/models/MODEL_COMPARISON.md).
+
 ## What it does
 
 **GPU model services as switchable profiles.** Each model server (vLLM or llama.cpp) is a systemd user service.
@@ -14,8 +29,8 @@ system, not an installable product: paths assume my machine.
 
 | Profile | Services | Use |
 |---|---|---|
-| `retrieval` | embeddings `:8001`, reranker `:8002`, small reasoning LLM `:8000`, graph-memory MCP | everyday agent work: search, memory, RAG |
-| `gemma`, `muse`, `ornith9` | one larger LLM on `:8000` (OpenAI-compatible) | local coding and chat models |
+| `retrieval` | embeddings `:8001`, reranker `:8002`, small reasoning LLM `:8000`, decision model `:8009`, graph-memory MCP | everyday agent work: search, memory, RAG |
+| `gemma`, `muse`, `inkling`, `ornith9` | one larger LLM on `:8000` (OpenAI-compatible) | local coding and chat models |
 | `voicechat` | realtime speech-to-speech on `NeMo-Speech.cpp` | voice agent |
 | `trellis2` | image-to-3D generation | 3D assets |
 | `blank` | none (boot default) | GPU free for compute jobs |
@@ -48,9 +63,9 @@ owned by systemd, it still happens if the agent or terminal that started the job
 tool fits which kind of question, so they use the cheap local sources before the web.
 
 **Guardrails.** [`claude/hooks/laya-guard.py`](claude/hooks/laya-guard.py) screens every web and scrape result for
-prompt injection: a regex prefilter finds text aimed at an AI agent, a local classifier service
-([Laya](docs/laya/LAYA_DECISION_SERVICE_DESIGN.md), CPU-only, always on) judges those windows, and a warning is added to
-the agent's context. It is advisory by design: the classifier has high recall but too many false positives on benign
+prompt injection: a regex prefilter finds text aimed at an AI agent, an always-on local decision
+service (d3-nano on the GPU, or [Laya](docs/laya/LAYA_DECISION_SERVICE_DESIGN.md) on the CPU when the GPU is busy) judges
+those windows, and a warning is added to the agent's context. It is advisory by design: the classifier has high recall but too many false positives on benign
 docs to block on its own, and its wrong verdicts are logged for relabeling. A session hook
 ([`claude/hooks/ai-stack-session.sh`](claude/hooks/ai-stack-session.sh)) warns when the code graph is stale or the
 retrieval services are down.
@@ -66,13 +81,18 @@ retrieval services are down.
 | `systemd/` | systemd user units for the model servers, MCP bridges and timers (copies of `~/.config/systemd/user`) |
 | `claude/hooks/` | Claude Code hooks (copies of `~/.claude/hooks`) |
 | `.opencode/`, `.github/`, `.vscode/`, `.mcp.json` | per-client agents, commands, skills and MCP registration |
-| `docs/` | runtime notes, MCP workflows, Laya design, VoiceChat profile |
+| `docs/` | model comparison, runtime notes, MCP workflows, Laya design, VoiceChat profile |
 | `scripts/`, `eval/` | Laya training and evaluation, local model benchmarks, VoiceChat clients |
 
 ## Docs
 
+- Model comparison and choices: [`docs/models/MODEL_COMPARISON.md`](docs/models/MODEL_COMPARISON.md)
 - Full system write-up: [`ARCH_LINUX_LOCAL_AI_DEV_STACK.md`](ARCH_LINUX_LOCAL_AI_DEV_STACK.md)
 - Profiles and per-model serving recipes: [`LOCAL_AI_PROFILES.md`](LOCAL_AI_PROFILES.md)
 - Runtime notes and operational lessons: [`docs/opencode/runtime-notes.md`](docs/opencode/runtime-notes.md)
 - Laya decision service: [`docs/laya/LAYA_DECISION_SERVICE_DESIGN.md`](docs/laya/LAYA_DECISION_SERVICE_DESIGN.md)
 - VoiceChat profile: [`docs/voicechat/README.md`](docs/voicechat/README.md)
+
+## License
+
+[MIT](LICENSE)
